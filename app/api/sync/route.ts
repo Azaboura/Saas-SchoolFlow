@@ -342,6 +342,8 @@ export async function GET(request: NextRequest) {
     // enseignant ne reçoit ni les reçus ni les soldes des élèves.
     if (session.roleId !== 'parent' && session.roleId !== 'eleve' && !(await sessionCanSeeMoney(session, slug))) {
       if (visibleData.invoices !== undefined) visibleData.invoices = [];
+      // Abonnements et règlements internat / cantine / transport : mêmes montants, même règle.
+      for (const key of STUDENT_SCOPED_SERVICE_KEYS) delete visibleData[key];
       if (session.roleId === 'enseignant' && Array.isArray(visibleData.students)) {
         visibleData.students = visibleData.students.map((s: any) => stripStudentMoney(s));
       }

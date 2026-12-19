@@ -211,6 +211,8 @@ export async function POST(request: NextRequest) {
 
     case 'getServicesData':
       if (!isStaff(session)) return deny();
+      // Abonnements et règlements : seulement les postes qui voient les montants.
+      if (!(await sessionCanSeeMoney(session, slug))) return ok(null);
       return ok(await getServicesDataFromSupabase(slug));
 
     case 'saveServicesData':
