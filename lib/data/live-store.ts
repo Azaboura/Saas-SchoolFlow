@@ -1035,6 +1035,73 @@ const ackBuild = (v?: string) => {
  * mode « installed » : cet appareil vient de recevoir une NOUVELLE version (rafraîchie par ailleurs) → le message
  *                      s'affiche quand même, une fois, et la personne confirme qu'elle l'a vu.
  */
+/**
+ * Arrivée animée de la fenêtre de mise à jour (événement rare : on peut se permettre du spectaculaire).
+ * Voile qui s'assombrit → carte qui tombe et rebondit → icône qui tourne → bouton qui « respire ».
+ * Tant que la mise à jour n'est pas faite, la carte se secoue brièvement toutes les 6 s pour rappeler l'action.
+ * Uniquement transform / opacity (fluide sur petits téléphones) ; fondu simple si « réduire les animations ».
+ */
+function animateUpdateBanner(
+  veil: HTMLElement,
+  card: HTMLElement,
+  icon: HTMLElement,
+  btn: HTMLButtonElement,
+  mode: 'stale' | 'installed'
+): void {
+  if (typeof card.animate !== 'function') return;
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const out = 'cubic-bezier(0.23, 1, 0.32, 1)';
+  veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 300, easing: 'ease-out' });
+  if (reduce) {
+    card.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 250, easing: 'ease-out', fill: 'both' });
+    return;
+  }
+  card.animate(
+    [
+      { opacity: 0, transform: 'translateY(-60px) scale(0.85) rotate(-3deg)' },
+      { opacity: 1, transform: 'translateY(10px) scale(1.03) rotate(1deg)', offset: 0.6 },
+      { transform: 'translateY(-4px) scale(0.99) rotate(-0.5deg)', offset: 0.8 },
+      { opacity: 1, transform: 'none' },
+    ],
+    { duration: 700, delay: 80, easing: out, fill: 'both' }
+  );
+  icon.animate(
+    [
+      { transform: 'scale(0.4) rotate(-180deg)', opacity: 0 },
+      { transform: 'scale(1.15) rotate(20deg)', opacity: 1, offset: 0.7 },
+      { transform: 'none', opacity: 1 },
+    ],
+    { duration: 650, delay: 350, easing: out, fill: 'both' }
+  );
+  btn.animate(
+    [
+      { opacity: 0, transform: 'translateY(8px)' },
+      { opacity: 1, transform: 'none' },
+    ],
+    { duration: 400, delay: 550, easing: out, fill: 'both' }
+  );
+  if (mode !== 'stale') return;
+  // Bouton qui « respire » + rappel par secousse, jusqu'au clic (la page se recharge ensuite).
+  btn.animate(
+    [{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }, { transform: 'scale(1)' }],
+    { duration: 1600, delay: 1000, iterations: Infinity, easing: 'ease-in-out' }
+  );
+  const nudge = window.setInterval(() => {
+    if (!veil.isConnected || btn.disabled) return window.clearInterval(nudge);
+    card.animate(
+      [
+        { transform: 'none' },
+        { transform: 'translateX(-8px) rotate(-1deg)' },
+        { transform: 'translateX(7px) rotate(1deg)' },
+        { transform: 'translateX(-4px)' },
+        { transform: 'translateX(2px)' },
+        { transform: 'none' },
+      ],
+      { duration: 500, easing: 'ease-in-out' }
+    );
+  }, 6000);
+}
+
 function showAppUpdateBanner(mode: 'stale' | 'installed' = 'stale', ackVersion?: string): void {
   if (appUpdateBannerShown || typeof document === 'undefined') return;
   appUpdateBannerShown = true;
@@ -1134,6 +1201,7 @@ function showAppUpdateBanner(mode: 'stale' | 'installed' = 'stale', ackVersion?:
   veil.append(card);
   document.body.appendChild(veil);
   btn.focus();
+  animateUpdateBanner(veil, card, icon, btn, mode);
 
   // Verrouillage : le focus reste sur le bouton, Échap / Tab / clavier sont neutralisés hors bouton.
   lockKey = (ev: KeyboardEvent) => {
