@@ -1,6 +1,7 @@
 import React from 'react';
 import { TrendBadge } from '@/components/ui/badge';
 import { LucideIcon } from 'lucide-react';
+import { Tilt3D } from '@/components/ui/tilt-3d';
 
 export interface StatCardProps {
   title: string;
@@ -36,11 +37,11 @@ export function StatCard({
       : 0;
 
   return (
-    <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/70 shadow-xs hover:shadow-md transition-all duration-200 flex flex-col justify-between">
+    <Tilt3D className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/70 shadow-xs flex flex-col justify-between">
       <div>
         {/* Top Header: Icon + Title */}
         <div className="flex items-center gap-2.5 sm:gap-3 mb-3 sm:mb-3.5">
-          <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${iconBgColor} ${iconColor} flex items-center justify-center shrink-0 shadow-xs`}>
+          <div className={`sf-pop w-9 h-9 sm:w-10 sm:h-10 rounded-xl ${iconBgColor} ${iconColor} flex items-center justify-center shrink-0 shadow-xs`}>
             <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
           </div>
           <h3 className="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 font-sans leading-tight">
@@ -106,6 +107,6 @@ export function StatCard({
           )}
         </div>
       )}
-    </div>
+    </Tilt3D>
   );
 }

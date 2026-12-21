@@ -340,7 +340,7 @@ export function Sidebar({
                   <button
                     type="button"
                     onClick={item.onToggle}
-                    className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                    className={`sf-key w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
                       item.active
                         ? 'bg-emerald-50 text-emerald-950 font-bold border border-emerald-200/70 shadow-2xs'
                         : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
@@ -369,7 +369,7 @@ export function Sidebar({
                           href={sub.href}
                           prefetch={true}
                           onClick={onMobileClose}
-                          className={`block px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                          className={`sf-key block px-3 py-1.5 rounded-lg text-xs font-medium ${
                             sub.active
                               ? 'text-emerald-800 bg-white font-bold shadow-2xs border border-emerald-200/70'
                               : 'text-slate-500 hover:text-slate-900 hover:bg-white/80'
@@ -390,9 +390,9 @@ export function Sidebar({
                 href={item.href || '#'}
                 prefetch={true}
                 onClick={onMobileClose}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                className={`sf-key flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold ${
                   item.active
-                    ? 'bg-emerald-600 text-white shadow-xs shadow-emerald-600/30'
+                    ? 'sf-key-on bg-emerald-600 text-white'
                     : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
                 }`}
               >
