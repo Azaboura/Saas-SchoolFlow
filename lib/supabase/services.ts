@@ -8,6 +8,7 @@ import { School, Student, Invoice } from '@/lib/data/types';
 import { LEGACY_DEMO_STUDENT_IDS } from '@/lib/data/legacy-ids';
 import { cleanDisplayAddress } from '@/lib/utils/formatters';
 import { normalizePhone } from '@/lib/data/student-match';
+import { toDbDate } from '@/lib/utils/db-date';
 
 /**
  * ══════════════════════════════════════════════════════════════════
@@ -674,7 +675,7 @@ export async function saveStudentToSupabase(
       full_name: student.fullName,
       grade: student.grade,
       gender: student.gender,
-      date_of_birth: student.dateOfBirth || null,
+      date_of_birth: toDbDate(student.dateOfBirth, null),
       address: addressWithMeta,
       guardian_name: student.guardianName,
       guardian_phone: student.guardianPhone,
@@ -898,7 +899,7 @@ export async function batchUpsertStudents(students: Student[], schoolSlug: strin
         full_name: student.fullName || `${firstName} ${lastName}`.trim(),
         grade: student.grade || 'Maternelle (P.S.)',
         gender: student.gender === 'female' ? 'female' : 'male',
-        date_of_birth: student.dateOfBirth || null,
+        date_of_birth: toDbDate(student.dateOfBirth, null),
         address: addressWithMeta,
         guardian_name: student.guardianName || 'Parent',
         guardian_phone: student.guardianPhone || '+225 00 00 00 00',
@@ -1523,8 +1524,8 @@ export async function saveInvoiceToSupabase(invoice: Invoice, schoolSlug: string
       net_amount: invoiceMoney(invoice).net,
       balance_remaining: invoiceMoney(invoice).balance,
       payment_method: invoice.paymentMethod || 'Espèces en caisse',
-      issue_date: invoice.issueDate || new Date().toISOString().split('T')[0],
-      due_date: invoice.dueDate || new Date().toISOString().split('T')[0],
+      issue_date: toDbDate(invoice.issueDate, new Date().toISOString().split('T')[0]),
+      due_date: toDbDate(invoice.dueDate, new Date().toISOString().split('T')[0]),
       status: invoice.status || 'draft',
     };
 
@@ -1599,8 +1600,9 @@ export async function batchUpsertInvoices(invoices: Invoice[], schoolSlug: strin
           balance_remaining: invoiceMoney(inv).balance,
           payment_method: inv.paymentMethod || 'Espèces en caisse',
           status: inv.status || 'draft',
-          issue_date: inv.issueDate || '2026-09-07',
-          due_date: inv.dueDate || '2026-09-07',
+          // Date à la française (JJ/MM/AAAA) convertie : sinon Postgres refuse tout le lot.
+          issue_date: toDbDate(inv.issueDate, '2026-09-07'),
+          due_date: toDbDate(inv.dueDate, '2026-09-07'),
         });
       }
     }
