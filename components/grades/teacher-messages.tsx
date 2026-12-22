@@ -133,7 +133,7 @@ export function ReopenRequestsAlert({ schoolSlug }: { schoolSlug: string }) {
         const role = String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').roleId || '');
         if (!['fondateur', 'fondateur_adjoint', 'directeur'].includes(role)) return;
         const store = JSON.parse(localStorage.getItem(`schoolflow_primary_notes_v1_${schoolSlug === 'college-excellence' ? 'epc-manoi' : schoolSlug}`) || '{}') as Record<string, Record<string, string>>;
-        const n = Object.entries(store).filter(([k, v]) => k.startsWith('vals|') && v?.v === '1' && v?.req === '1').length;
+        const n = Object.entries(store).filter(([k, v]) => (k.startsWith('vals|') || k.startsWith('valt|')) && v?.v === '1' && v?.req === '1').length;
         if (n === 0) return;
         const login = String(JSON.parse(localStorage.getItem('schoolflow_active_session_v2') || '{}').loginTime || '');
         const seenKey = `sf_reopen_seen_${schoolSlug}`;
