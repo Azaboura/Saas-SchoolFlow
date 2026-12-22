@@ -43,14 +43,13 @@ export function getTeacherScope(slug: string): TeacherScope | null {
         u.roleId === 'enseignant' &&
         ((session.staffId && u.id === session.staffId) || (session.authCode && String(u.authCode).toUpperCase() === String(session.authCode).toUpperCase()))
     );
-    // Fiche pas encore arrivée sur l'appareil : on s'en tient à ce qui a été coché à la connexion
-    // (vérifié par le serveur). Jamais « tout » par défaut.
-    // Il voit les classes cochées à la connexion, dans la limite de sa fiche.
+    // La fiche de la Direction fait foi : toutes ses classes et matières, quoi qu'il ait coché à la
+    // connexion (cocher moins faisait disparaître des matières). Fiche pas encore arrivée sur
+    // l'appareil : on s'en tient aux coches de la connexion (vérifiées par le serveur).
     const fiche = splitTeachingList(me?.assignedClasses || '').filter((c) => !isAll(c));
     const picked = splitTeachingList(String(session.teachingClass || '')).filter((c) => !isAll(c));
-    const inFiche = picked.filter((p) => !fiche.length || fiche.some((a) => assignmentCovers(a, p)));
     const ficheByClass = me?.teachingByClass && Object.keys(me.teachingByClass).length ? me.teachingByClass : undefined;
-    const classes = ficheByClass && fiche.length ? fiche : inFiche.length ? inFiche : fiche;
+    const classes = me ? fiche : picked;
     const subjectsRaw = me?.subjectOrGrade || String(session.teachingSubject || '');
     return {
       staffId: me?.id || String(session.staffId || ''),
@@ -59,7 +58,7 @@ export function getTeacherScope(slug: string): TeacherScope | null {
       subjects: splitTeachingList(subjectsRaw).filter((c) => !isAll(c)),
       all: splitTeachingList(subjectsRaw).some(isAll),
       ficheByClass,
-      byClass: JSON.parse(localStorage.getItem(teacherByClassKey(session.authCode)) || '{}') || {},
+      byClass: me ? {} : JSON.parse(localStorage.getItem(teacherByClassKey(session.authCode)) || '{}') || {},
     };
   } catch {
     return null;
