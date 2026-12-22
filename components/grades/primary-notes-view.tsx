@@ -7,7 +7,7 @@ import { downloadCsv } from '@/lib/utils/csv-download';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
-import { isForeignLanguage, getTeacherScope, classAllowed, subjectAllowedIn, teachesPrimary, onlyActiveClasses } from '@/lib/data/teacher-scope';
+import { isForeignLanguage, getTeacherScope, classAllowed, subjectAllowedIn, teachesPrimary, onlyActiveClasses, isConduite } from '@/lib/data/teacher-scope';
 import { WindowControl } from '@/components/grades/window-control';
 import { serverNow, startServerClock } from '@/lib/client/server-clock';
 import {
@@ -235,7 +235,11 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const teacherVals = Object.entries(notes)
     .filter(([k, v]) => k.startsWith(`valt|${term}|${cls}|`) && v.v === '1')
     .map(([, v]) => ({ by: v.by || 'Enseignant', subjects: String(v.subjects || '').split('|') }));
-  const pendingSubjects = subjects.filter((x) => !teacherVals.some((t) => t.subjects.includes(x.name)));
+  // Une matière compte comme faite si son enseignant l'a validée une à une OU l'a incluse en clôturant.
+  // La Conduite (notée par la Direction) ne bloque jamais la validation de la classe.
+  const pendingSubjects = subjects.filter(
+    (x) => !isConduite(x.name) && notes[`vals|${term}|${cls}|${x.name}`]?.v !== '1' && !teacherVals.some((t) => t.subjects.includes(x.name))
+  );
   // Classe validée : par la Direction, ou parce que chaque matière a été validée par son enseignant.
   const validated = notes[validKey]?.v === '1' || (subjects.length > 0 && pendingSubjects.length === 0);
   const honKey = `hon|${term}|${cls}`;
@@ -243,7 +247,8 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   // Moyennes et rangs : la Direction les voit toujours ; les enseignants quand elle les a ouvertes.
   const averagesOpen = isAveragesOpen(portal, nowTick);
   // L'enseignant voit moyennes et rangs quand la Direction les a ouverts ET qu'il a clôturé ses notes.
-  const showResults = canConfigEarly(role) || (averagesOpen && myValidated);
+  // Moyennes ouvertes par la Direction : l'enseignant les voit, clôturé ou non.
+  const showResults = canConfigEarly(role) || averagesOpen;
   // Validation matière par matière : une matière se valide dès que toutes les notes de tous les élèves sont saisies.
   const subjValKey = (n: string) => `vals|${term}|${cls}|${n}`;
   const subjValidated = (n: string) => notes[subjValKey(n)]?.v === '1';
@@ -309,6 +314,17 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
     }
     return out;
   }, [classStudents, notes, term, mySubjects]);
+  // Clôture enregistrée avec une ancienne liste de matières (ex. « Mathématiques » seule) : on y ajoute
+  // les matières de l'enseignant déjà complètes, sinon la classe resterait « non validée » pour la Direction.
+  useEffect(() => {
+    if (canConfigEarly(role) || !myValidated) return;
+    const stored = String(notes[myValidKey]?.subjects || '').split('|').filter(Boolean);
+    const add = mySubjects.map((x) => x.name).filter((n) => !stored.includes(n) && !missingBySubject[n]);
+    if (!add.length || classStudents.length === 0) return;
+    const latest = readNotes(schoolSlug);
+    persistNotes({ ...latest, [myValidKey]: { ...(latest[myValidKey] || notes[myValidKey]), subjects: [...stored, ...add].join('|') } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myValidated, myValidKey, missingBySubject]);
   const missingMarks = Object.values(missingBySubject).reduce((a, b) => a + b, 0);
   const incompleteSubjects = Object.keys(missingBySubject);
 
@@ -689,6 +705,16 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
             {!canConfig && !validated && !myValidated && mySubjects.length > 0 && (
               <p className="text-[11px] text-slate-500">
                 Chaque matière se valide dès que tous les élèves ont leur note. Quand toutes vos matières sont validées, le bouton « Clôturer mes notes » apparaît.
+              </p>
+            )}
+            {!canConfig && primaryEntryOpen && entryLocked && (
+              <p className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-semibold">
+                Saisie fermée pour {cls} :{' '}
+                {termUnlock.locked
+                  ? 'le trimestre est terminé, demandez l’autorisation à la Direction.'
+                  : notes[validKey]?.v === '1'
+                    ? 'la Direction a validé les notes de la classe.'
+                    : 'vos notes sont clôturées. Demandez à la Direction de rouvrir la saisie.'}
               </p>
             )}
             {!canConfig && !primaryEntryOpen && (
