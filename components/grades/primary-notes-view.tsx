@@ -7,7 +7,7 @@ import { downloadCsv } from '@/lib/utils/csv-download';
 import { askConfirm } from '@/components/ui/confirm-dialog';
 import { sortStudentsAlpha } from '@/lib/utils/alpha';
 import { addBulletinEvent, currentActor } from '@/lib/data/bulletin-publish';
-import { isForeignLanguage, getTeacherScope, classAllowed, subjectAllowedIn, teachesPrimary, onlyActiveClasses, isConduite } from '@/lib/data/teacher-scope';
+import { isForeignLanguage, getTeacherScope, classAllowed, subjectAllowedIn, teachesPrimary, onlyActiveClasses, isConduite, isPrimaryMain, scopeOfStaff, teachersOfClass } from '@/lib/data/teacher-scope';
 import { WindowControl } from '@/components/grades/window-control';
 import { serverNow, startServerClock } from '@/lib/client/server-clock';
 import {
@@ -246,9 +246,10 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const honored = notes[honKey]?.v === '1';
   // Moyennes et rangs : la Direction les voit toujours ; les enseignants quand elle les a ouvertes.
   const averagesOpen = isAveragesOpen(portal, nowTick);
-  // L'enseignant voit moyennes et rangs quand la Direction les a ouverts ET qu'il a clôturé ses notes.
-  // Moyennes ouvertes par la Direction : l'enseignant les voit, clôturé ou non.
-  const showResults = canConfigEarly(role) || averagesOpen;
+  // Moyennes ouvertes par la Direction : seul l'enseignant principal de la classe les voit. Un enseignant
+  // de langue (arabe, anglais) ou d'une matière de spécialité ne fait que saisir sa note.
+  const seesAverages = role !== 'enseignant' || isPrimaryMain(mySubjects.map((x) => x.name));
+  const showResults = canConfigEarly(role) || (averagesOpen && seesAverages);
   // Validation matière par matière : une matière se valide dès que toutes les notes de tous les élèves sont saisies.
   const subjValKey = (n: string) => `vals|${term}|${cls}|${n}`;
   const subjValidated = (n: string) => notes[subjValKey(n)]?.v === '1';
@@ -257,7 +258,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
   const teacherReq = subjects.filter((x) => notes[subjValKey(x.name)]?.v === '1' && notes[subjValKey(x.name)]?.req === '1');
   // Bulletins : la Direction toujours ; l'enseignant de la classe quand elle les a activés.
   const bulletinsShared = !!portal.primaryBulletinsForTeachers;
-  const showBulletins = canConfigEarly(role) || (role === 'enseignant' ? bulletinsShared && primaryClasses.includes(cls) : validated);
+  const showBulletins = canConfigEarly(role) || (role === 'enseignant' ? bulletinsShared && seesAverages && primaryClasses.includes(cls) : validated);
   const entryLocked = termUnlock.locked || (!canConfigEarly(role) && (!primaryEntryOpen || myValidated || notes[validKey]?.v === '1'));
   const setMark = (studentId: string, field: string, value: string) => {
     if (entryLocked || (field !== '_app' && subjLocked(field))) return;
@@ -418,6 +419,23 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
       const [, t, c] = k.split('|');
       return { key: k, t, c, by: v.by || 'Un enseignant' };
     });
+  // Direction : où en est CHAQUE enseignant de la classe (titulaire d'abord, puis langues et spécialités).
+  const teacherStates = canConfig
+    ? teachersOfClass(schoolSlug, cls)
+        .filter((u) => u.roleId === 'enseignant')
+        .map((u) => {
+          const sc = scopeOfStaff(u);
+          const names = subjects.filter((x) => subjectAllowedIn(sc, cls, x.name)).map((x) => x.name);
+          const key = `valt|${term}|${cls}|${u.id}`;
+          const closed = notes[key]?.v === '1' ? String(notes[key]?.subjects || '').split('|') : [];
+          const done = names.filter((n) => subjValidated(n) || closed.includes(n));
+          const todo = names.filter((n) => !done.includes(n));
+          const missing = todo.reduce((sum, n) => sum + classStudents.filter((s) => num(notes[`${term}|${s.id}`]?.[n]) === null).length, 0);
+          return { key, name: u.fullName, main: isPrimaryMain(names), names, done, todo, missing, asked: notes[key]?.v === '1' && notes[key]?.req === '1' };
+        })
+        .filter((t) => t.names.length > 0)
+        .sort((a, b) => Number(b.main) - Number(a.main) || a.name.localeCompare(b.name, 'fr'))
+    : [];
   const allReopenRequests = Object.entries(notes)
     .filter(([k, v]) => k.startsWith('vals|') && v.v === '1' && v.req === '1')
     .map(([k, v]) => {
@@ -798,7 +816,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
             </button>
           </div>
         )}
-        {tab !== 'config' && (
+        {tab !== 'config' && seesAverages && (
           <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5">
             <WindowControl
               label="Moyennes (enseignants)"
@@ -817,16 +835,29 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
         {tab !== 'config' && canConfig && (
           <div className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 space-y-1">
             <p className="font-extrabold text-slate-900">Validations des enseignants — {cls}, {term}</p>
-            {teacherVals.length === 0 ? <p className="text-slate-500">Aucun enseignant n’a encore validé.</p> : teacherVals.map((t, i) => (
-              <p key={i} className="text-emerald-800"><b>✓ {t.by}</b> a validé : {t.subjects.join(', ')}</p>
+            {teacherStates.length === 0 && <p className="text-slate-500">Aucun enseignant n’est affecté à {cls} dans « Administration & Codes ».</p>}
+            {teacherStates.map((t) => (
+              <div key={t.key} className={`flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-1.5 ${t.todo.length === 0 ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-amber-200 bg-amber-50 text-amber-900'}`}>
+                <div className="flex-1 min-w-[12rem]">
+                  <p><b>{t.name}</b> — {t.main ? 'enseignant(e) principal(e)' : t.names.join(', ')}</p>
+                  {t.done.length > 0 && <p className="text-emerald-800">✓ Validé : {t.done.join(', ')}</p>}
+                  {t.todo.length > 0 && (
+                    <p>Pas encore validé : {t.todo.join(', ')} — {t.missing > 0 ? `${t.missing} note(s) à saisir` : 'toutes les notes sont saisies'}</p>
+                  )}
+                </div>
+                {/* Rouvrir n'apparaît que si l'enseignant l'a demandé. */}
+                {t.asked && (
+                  <button type="button" onClick={() => reopenTeacher(term, cls, t.key)} className="px-2 py-0.5 rounded-lg border border-amber-300 bg-white text-amber-800 font-bold cursor-pointer">Rouvrir (demandé)</button>
+                )}
+              </div>
             ))}
-            {subjects.filter((x) => subjValidated(x.name)).map((x) => (
+            {teacherReq.map((x) => (
               <p key={x.name} className="flex flex-wrap items-center gap-2 text-slate-700">
-                <span>✓ <b>{x.name}</b> validée par {notes[subjValKey(x.name)]?.by || 'l’enseignant'}</span>
+                <span>🔔 <b>{notes[subjValKey(x.name)]?.by || 'L’enseignant'}</b> demande à modifier <b>{x.name}</b></span>
                 <button type="button" onClick={() => reopenSubject(x.name)} className="px-2 py-0.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 font-bold cursor-pointer">Rouvrir</button>
               </p>
             ))}
-            {teacherVals.length > 0 && pendingSubjects.length > 0 && <p className="text-amber-800">En attente : {pendingSubjects.map((x) => x.name).join(', ')}</p>}
+            {pendingSubjects.length > 0 && <p className="text-amber-800">En attente : {pendingSubjects.map((x) => x.name).join(', ')}</p>}
             <details>
               <summary className="cursor-pointer font-bold text-slate-600">Toutes les classes validées ce trimestre</summary>
               {Array.from(Object.entries(notes)
@@ -887,8 +918,8 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                         <span className="block text-[10px] font-semibold text-slate-400">/{maxOf(s.name)}</span>
                       </th>
                     ))}
-                    <th className="px-2 py-2 font-bold text-center whitespace-nowrap">Moyenne</th>
-                    <th className="px-2 py-2 font-bold text-center whitespace-nowrap">Rang</th>
+                    {seesAverages && <th className="px-2 py-2 font-bold text-center whitespace-nowrap">Moyenne</th>}
+                    {seesAverages && <th className="px-2 py-2 font-bold text-center whitespace-nowrap">Rang</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -908,8 +939,8 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
                             />
                           </td>
                         ))}
-                        <td className="px-2 py-1 text-center font-extrabold text-emerald-800">{showResults ? fmt(r.avg) : '—'}</td>
-                        <td className="px-2 py-1 text-center font-bold text-slate-700">{showResults && rk ? rankLabel(rk.rank, rk.ex, r.s.gender === 'male') : '—'}</td>
+                        {seesAverages && <td className="px-2 py-1 text-center font-extrabold text-emerald-800">{showResults ? fmt(r.avg) : '—'}</td>}
+                        {seesAverages && <td className="px-2 py-1 text-center font-bold text-slate-700">{showResults && rk ? rankLabel(rk.rank, rk.ex, r.s.gender === 'male') : '—'}</td>}
                       </tr>
                     );
                   })}
@@ -929,7 +960,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
               </button>
             </div>
             <p className="px-3 py-2 text-[11px] text-slate-500 border-t border-slate-100">
-              Les notes s’enregistrent automatiquement.{showResults ? <> Moyenne de la classe : <b>{fmt(results.classAvg)}</b> / {scale}.</> : ' Moyennes et rangs visibles après la clôture de vos notes, si la Direction les a ouverts.'}
+              Les notes s’enregistrent automatiquement.{showResults ? <> Moyenne de la classe : <b>{fmt(results.classAvg)}</b> / {scale}.</> : seesAverages ? ' Moyennes et rangs visibles quand la Direction les a ouverts.' : ''}
             </p>
           </div>
         )}
@@ -939,7 +970,7 @@ export function PrimaryNotesView({ schoolSlug }: { schoolSlug: string }) {
           <div className="space-y-3">
             {!showBulletins ? (
               <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 font-semibold">
-                {role === 'enseignant' ? 'Les bulletins s’afficheront quand la Direction les aura activés.' : `Les bulletins de ${cls} seront disponibles dès que les notes auront été validées (onglet « Saisie des notes »).`}
+                {role === 'enseignant' ? (seesAverages ? 'Les bulletins s’afficheront quand la Direction les aura activés.' : 'Les bulletins sont réservés à l’enseignant principal de la classe.') : `Les bulletins de ${cls} seront disponibles dès que les notes auront été validées (onglet « Saisie des notes »).`}
               </p>
             ) : (
               <>

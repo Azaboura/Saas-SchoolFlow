@@ -32,6 +32,23 @@ export const teacherByClassKey = (authCode: string) => `schoolflow_teacher_bycla
 
 const isAll = (v: string) => /^toutes?\b/i.test(v.trim());
 
+/** Périmètre d'un enseignant d'après sa fiche seule (vue Direction : qui note quoi dans une classe). */
+export function scopeOfStaff(u: ReturnType<typeof getLiveStaffUsers>[number]): TeacherScope {
+  const subjects = splitTeachingList(u.subjectOrGrade || '');
+  return {
+    staffId: u.id,
+    name: u.fullName,
+    classes: splitTeachingList(u.assignedClasses || '').filter((c) => !isAll(c)),
+    subjects: subjects.filter((c) => !isAll(c)),
+    all: subjects.some(isAll),
+    ficheByClass: u.teachingByClass && Object.keys(u.teachingByClass).length ? u.teachingByClass : undefined,
+    byClass: {},
+  };
+}
+
+/** Enseignant principal (titulaire) au primaire : il note au moins une matière générale, pas seulement une langue, l'EPS… */
+export const isPrimaryMain = (subjectNames: string[]) => subjectNames.some((n) => !isConduite(n) && !isSpecialistSubject(n));
+
 /** null si la personne connectée n'est pas un enseignant (aucune restriction). */
 export function getTeacherScope(slug: string): TeacherScope | null {
   if (typeof window === 'undefined') return null;
